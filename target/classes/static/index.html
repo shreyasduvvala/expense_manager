@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Manager</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-icon">₹</span>
+        <span class="brand-name">ExpenseManager</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a class="nav-item active" data-page="dashboard" onclick="showPage('dashboard', this)">
+          <span class="nav-icon">📊</span> Dashboard
+        </a>
+        <a class="nav-item" data-page="transactions" onclick="showPage('transactions', this)">
+          <span class="nav-icon">📋</span> Transactions
+        </a>
+        <a class="nav-item" data-page="add" onclick="showPage('add', this)">
+          <span class="nav-icon">➕</span> Add Transaction
+        </a>
+        <a class="nav-item" data-page="budgets" onclick="showPage('budgets', this)">
+          <span class="nav-icon">🎯</span> Budgets
+        </a>
+        <a class="nav-item" data-page="recurring" onclick="showPage('recurring', this)">
+          <span class="nav-icon">🔄</span> Recurring
+        </a>
+        <a class="nav-item" data-page="reports" onclick="showPage('reports', this)">
+          <span class="nav-icon">📈</span> Reports
+        </a>
+        <a class="nav-item" data-page="categories" onclick="showPage('categories', this)">
+          <span class="nav-icon">🏷️</span> Categories
+        </a>
+      </nav>
+      <div class="sidebar-footer">
+        <span id="serverStatus" class="status-dot green"></span>
+        <span id="serverStatusText">Connected</span>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="main-content">
+      <header class="top-bar">
+        <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+        <div class="topbar-title" id="pageTitle">Dashboard</div>
+        <div class="topbar-actions">
+          <select id="globalMonthFilter" onchange="onMonthChange()" class="month-select">
+            <option value="">All time</option>
+          </select>
+          <button class="btn btn-primary" onclick="showPage('add')">+ Add</button>
+        </div>
+      </header>
+
+      <!-- TOAST -->
+      <div id="toast" class="toast"></div>
+
+      <!-- Pages -->
+      <div class="pages">
+
+        <!-- DASHBOARD -->
+        <section class="page active" id="page-dashboard">
+          <div class="summary-grid" id="summaryCards"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Monthly Trend</div>
+              <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Spending by Category</div>
+              <div class="chart-wrap" style="height:200px"><canvas id="donutChart"></canvas></div>
+              <div id="donutLegend"></div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Top Expenses</div>
+              <div id="topExpensesList"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Budget Alerts</div>
+              <div id="budgetAlerts"></div>
+              <div class="card-title" style="margin-top:1rem">Recent Transactions</div>
+              <div id="recentTxList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TRANSACTIONS -->
+        <section class="page" id="page-transactions">
+          <div class="card">
+            <div class="filter-bar">
+              <input type="text" id="searchInput" placeholder="Search transactions…" oninput="loadTransactions()" class="input search-input" />
+              <select id="typeFilter" onchange="loadTransactions()" class="input">
+                <option value="">All types</option>
+                <option value="income">Income</option>
+                <option value="expense">Expense</option>
+              </select>
+              <select id="catFilter" onchange="loadTransactions()" class="input">
+                <option value="">All categories</option>
+              </select>
+              <input type="date" id="dateFrom" onchange="loadTransactions()" class="input" />
+              <input type="date" id="dateTo" onchange="loadTransactions()" class="input" />
+              <div class="flex-spacer"></div>
+              <button class="btn btn-outline" onclick="exportData('csv')">CSV</button>
+              <button class="btn btn-outline" onclick="exportData('excel')">Excel</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="txTable">
+                <thead>
+                  <tr>
+                    <th onclick="sortBy('date')">Date ⇅</th>
+                    <th onclick="sortBy('description')">Description ⇅</th>
+                    <th>Category</th>
+                    <th>Type</th>
+                    <th onclick="sortBy('amount')">Amount ⇅</th>
+                    <th>Method</th>
+                    <th>Tags</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="txTableBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination" id="pagination"></div>
+          </div>
+        </section>
+
+        <!-- ADD / EDIT -->
+        <section class="page" id="page-add">
+          <div class="card form-card">
+            <div class="card-title" id="formHeading">Add Transaction</div>
+            <input type="hidden" id="editId" />
+            <div class="form-grid">
+              <div class="form-group full-width">
+                <label>Description *</label>
+                <input type="text" id="fDesc" class="input" placeholder="e.g. Grocery shopping" />
+              </div>
+              <div class="form-group">
+                <label>Amount (₹) *</label>
+                <input type="number" id="fAmount" class="input" min="0" step="0.01" placeholder="0.00" />
+              </div>
+              <div class="form-group">
+                <label>Date *</label>
+                <input type="date" id="fDate" class="input" />
+              </div>
+              <div class="form-group">
+                <label>Type *</label>
+                <select id="fType" class="input" onchange="populateCatOptions('fCategory', this.value)">
+                  <option value="expense">Expense</option>
+                  <option value="income">Income</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Category *</label>
+                <select id="fCategory" class="input"></select>
+              </div>
+              <div class="form-group">
+                <label>Payment Method</label>
+                <select id="fMethod" class="input">
+                  <option>Cash</option>
+                  <option>UPI</option>
+                  <option>Credit card</option>
+                  <option>Debit card</option>
+                  <option>Net banking</option>
+                  <option>Cheque</option>
+                  <option>Other</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Tags (comma separated)</label>
+                <input type="text" id="fTags" class="input" placeholder="e.g. work, travel" />
+              </div>
+              <div class="form-group full-width">
+                <label>Note</label>
+                <textarea id="fNote" class="input textarea" rows="2" placeholder="Optional note…"></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" onclick="saveTransaction()">Save Transaction</button>
+              <button class="btn btn-outline" onclick="resetForm(); showPage('transactions')">Cancel</button>
+              <button class="btn btn-danger" id="deleteBtn" style="display:none" onclick="deleteTransaction()">Delete</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- BUDGETS -->
+        <section class="page" id="page-budgets">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Budget Progress</div>
+              <div id="budgetList"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Set / Update Budget</div>
+              <div class="form-group">
+                <label>Category</label>
+                <select id="bCategory" class="input"></select>
+              </div>
+              <div class="form-group">
+                <label>Monthly Limit (₹)</label>
+                <input type="number" id="bLimit" class="input" min="0" placeholder="0" />
+              </div>
+              <button class="btn btn-primary" onclick="saveBudget()" style="margin-top:.5rem">Save Budget</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- RECURRING -->
+        <section class="page" id="page-recurring">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Recurring Transactions</div>
+              <div id="recurringList"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Add Recurring</div>
+              <div class="form-group">
+                <label>Description</label>
+                <input type="text" id="rDesc" class="input" placeholder="e.g. Netflix" />
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>Amount (₹)</label>
+                  <input type="number" id="rAmount" class="input" min="0" />
+                </div>
+                <div class="form-group">
+                  <label>Type</label>
+                  <select id="rType" class="input" onchange="populateCatOptions('rCategory', this.value)">
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Category</label>
+                  <select id="rCategory" class="input"></select>
+                </div>
+                <div class="form-group">
+                  <label>Frequency</label>
+                  <select id="rFreq" class="input">
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly" selected>Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Payment Method</label>
+                  <select id="rMethod" class="input">
+                    <option>Cash</option><option>UPI</option><option>Credit card</option>
+                    <option>Debit card</option><option>Net banking</option><option>Other</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Next Due Date</label>
+                  <input type="date" id="rNextDate" class="input" />
+                </div>
+              </div>
+              <button class="btn btn-primary" onclick="saveRecurring()">Add Recurring</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- REPORTS -->
+        <section class="page" id="page-reports">
+          <div class="summary-grid" id="reportSummary"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Income vs Expenses (Monthly)</div>
+              <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Savings Rate (%)</div>
+              <div class="chart-wrap"><canvas id="savingsChart"></canvas></div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Spending by Category</div>
+              <div id="catBreakdownReport"></div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="card-title">Top Spending Days</div>
+                <div id="topDaysReport"></div>
+              </div>
+              <div class="card">
+                <div class="card-title">Payment Methods</div>
+                <div id="payMethodsReport"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CATEGORIES -->
+        <section class="page" id="page-categories">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">All Categories</div>
+              <div id="categoryList"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Add Category</div>
+              <div class="form-group">
+                <label>Name *</label>
+                <input type="text" id="cName" class="input" placeholder="e.g. Rent" />
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>Icon (emoji)</label>
+                  <input type="text" id="cIcon" class="input" placeholder="🏠" />
+                </div>
+                <div class="form-group">
+                  <label>Color</label>
+                  <input type="color" id="cColor" class="input color-input" value="#378ADD" />
+                </div>
+                <div class="form-group">
+                  <label>Applies to</label>
+                  <select id="cType" class="input">
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
+              </div>
+              <button class="btn btn-primary" onclick="saveCategory()">Add Category</button>
+            </div>
+          </div>
+        </section>
+
+      </div><!-- /pages -->
+    </main>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
